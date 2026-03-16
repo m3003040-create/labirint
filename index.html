@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ЛАБИРИНТ СМЕРТИ: FULL EDITION</title>
+    <style>
+        body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #000; font-family: 'Courier New', Courier, monospace; }
+        #menu { position: absolute; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 100; background: #000; color: #f00; text-align: center; }
+        h1 { font-size: clamp(30px, 8vw, 70px); text-transform: uppercase; letter-spacing: 15px; margin-bottom: 30px; text-shadow: 0 0 20px #f00; }
+        button { padding: 15px 50px; font-size: 24px; background: transparent; border: 2px solid #f00; color: #f00; cursor: pointer; transition: 0.3s; text-transform: uppercase; }
+        button:hover { background: #f00; color: #000; box-shadow: 0 0 40px #f00; }
+        #timer { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); color: rgba(255,255,255,0.8); font-size: 16px; z-index: 50; letter-spacing: 2px; pointer-events: none; display: none; }
+        #hud { position: absolute; bottom: 20px; left: 20px; color: #fff; z-index: 50; display: none; pointer-events: none; text-shadow: 2px 2px 4px #000; }
+        #msg { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #fff; font-size: 22px; z-index: 60; display: none; background: rgba(0,0,0,0.8); padding: 15px 30px; border: 1px solid #555; pointer-events: none; }
+        #death-screen { position: absolute; width: 100%; height: 100%; background: #000; color: #f00; display: none; align-items: center; justify-content: center; z-index: 200; flex-direction: column; }
+        #miniMap { position: absolute; bottom: 20px; right: 20px; width: 180px; height: 180px; background: rgba(0,0,0,0.85); border: 2px solid #f00; display: none; overflow: hidden; z-index: 100; }
+        .map-block { position: absolute; background: #444; width: 4px; height: 4px; }
+        #playerDot { position: absolute; width: 8px; height: 8px; background: #0f0; border-radius: 50%; z-index: 101; transform-origin: center; }
+    </style>
+</head>
+<body>
+    <div id="menu">
+        <h1>ЛАБИРИНТ СМЕРТИ</h1>
+        <button id="startBtn">ВОЙТИ В БЕЗДНУ</button>
+    </div>
+    <div id="timer">ОСТАЛОСЬ: 10:00</div>
+    <div id="hud">ИНВЕНТАРЬ: <span id="keyStatus" style="color:#f00">ПУСТО</span></div>
+    <div id="msg">Нажмите 'E', чтобы забрать ключ</div>
+    <div id="miniMap"><div id="playerDot"></div></div>
+    <div id="death-screen"><h1 id="death-msg">ТЫ ПОГИБ</h1><button onclick="location.reload()">ПОПРОБОВАТЬ СНОВА</button></div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
+
+    <script>
+        const M_DATA = [
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,4,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,1,1,0,1,0,1,1,1,1,1,1,1,1,1,0,1,0,1,1,1,1,1,1,1,1,1,1,0,1],
+            [1,0,1,0,0,0,0,1,0,0,0,0,0,0,0,1,0,1,0,1,0,0,0,0,0,0,0,0,1,0,1],
+            [1,0,1,0,1,1,1,1,0,1,1,1,1,1,0,1,0,1,0,1,0,1,1,1,1,1,1,0,1,0,1],
+            [1,0,0,0,0,0,0,0,0,1,0,0,0,1,0,0,0,0,0,1,0,1,0,0,0,0,1,0,1,0,1],
+            [1,1,1,1,1,1,1,1,0,1,0,1,0,1,1,1,1,1,1,1,0,1,0,1,1,0,1,0,1,0,1],
+            [1,0,0,0,0,0,0,1,0,1,0,1,0,0,0,0,0,0,0,0,0,1,0,1,0,0,0,0,1,0,1],
+            [1,0,1,1,1,1,0,1,0,1,0,1,1,1,1,1,1,1,1,1,1,1,0,1,0,1,1,1,1,0,1],
+            [1,0,1,0,0,1,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,1],
+            [1,0,1,0,0,1,1,1,1,1,1,1,1,1,0,1,0,1,1,1,1,1,1,1,1,1,1,1,1,0,1],
+            [1,0,1,0,0,0,0,0,0,0,0,0,0,1,0,1,0,0,0,0,0,0,0,0,0,0,0,0,1,0,1],
+            [1,0,1,1,1,1,1,1,1,1,1,1,0,1,0,1,1,1,1,1,1,1,0,1,1,1,1,0,1,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,1,0,1,0,0,0,0,0,0,0,1,0,1,3,0,1,0,1,0,1],
+            [1,1,1,1,1,1,1,1,1,1,0,1,0,1,1,1,1,1,1,1,0,1,0,1,0,0,1,0,1,0,1],
+            [1,0,0,0,0,0,0,0,0,1,0,1,0,0,0,0,0,0,0,1,0,1,0,1,1,1,1,0,1,0,1],
+            [1,0,1,1,1,1,1,1,0,1,0,1,1,1,1,1,1,1,0,1,0,1,0,0,0,0,0,0,1,0,1],
+            [1,0,1,2,0,0,0,1,0,0,0,0,0,0,0,0,0,1,0,1,0,1,1,1,1,1,1,1,1,0,1],
+            [1,0,1,1,1,1,0,1,1,1,1,1,1,1,1,1,0,1,0,1,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,0,0,0,1,0,0,0,0,0,0,0,0,0,1,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,1,1,1,0,1,1,1,1,1,1,1,1,1,0,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,0,1,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,0,1],
+            [1,0,0,1,1,1,1,1,1,1,1,1,0,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,1,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,0,1,0,1],
+            [1,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,1,0,1,0,1],
+            [1,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,1,0,1,0,1],
+            [1,0,1,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,1,0,1,1,0,1,0,1],
+            [1,0,1,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,1,0,1,0,0,1,0,1],
+            [1,0,0,0,1,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,1,0,0,0,1,0,1,1,0,1],
+            [1,0,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,1,0,0,0,0,5,0,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+        ];
+
+        let scene, camera, renderer, monster, keyObj, chain, door, flashlight;
+        let moveF = false, moveB = false, moveL = false, moveR = false, rightClick = false;
+        let hasKey = false, gameRunning = false, timeRemaining = 600, startTs;
+        let vel = new THREE.Vector3(), walls = [], monsterOsc;
+        const W_SIZE = 4;
+
+        document.getElementById('startBtn').addEventListener('click', init);
+
+        function init() {
+            document.getElementById('menu').style.display = 'none';
+            document.getElementById('timer').style.display = 'block';
+            document.getElementById('hud').style.display = 'block';
+            document.getElementById('miniMap').style.display = 'block';
+
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x000000, 0.15);
+
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            document.body.appendChild(renderer.domElement);
+
+            flashlight = new THREE.SpotLight(0xffffff, 40, 50, 0.45, 0.3, 1);
+            flashlight.castShadow = true;
+            camera.add(flashlight);
+            flashlight.target.position.set(0, 0, -5);
+            camera.add(flashlight.target);
+            scene.add(camera);
+
+            const floor = new THREE.Mesh(new THREE.PlaneGeometry(500,500), new THREE.MeshPhongMaterial({color: 0x8b7355}));
+            floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; scene.add(floor);
+
+            const ceil = new THREE.Mesh(new THREE.PlaneGeometry(500,500), new THREE.MeshPhongMaterial({color: 0x3e2723}));
+            ceil.rotation.x = Math.PI/2; ceil.position.y = W_SIZE; scene.add(ceil);
+
+            const wG = new THREE.BoxGeometry(W_SIZE, W_SIZE, W_SIZE);
+            const wM = new THREE.MeshPhongMaterial({color: 0x222222});
+
+            for(let z=0; z<M_DATA.length; z++) {
+                for(let x=0; x<M_DATA[z].length; x++) {
+                    let px = (x - M_DATA[0].length/2)*W_SIZE;
+                    let pz = (z - M_DATA.length/2)*W_SIZE;
+                    if(M_DATA[z][x]===1) {
+                        const w = new THREE.Mesh(wG, wM); w.position.set(px, W_SIZE/2, pz);
+                        w.castShadow = true; w.receiveShadow = true; scene.add(w); walls.push(w);
+                        const mb = document.createElement('div'); mb.className='map-block';
+                        mb.style.left=(x/M_DATA[0].length*180)+'px'; mb.style.top=(z/M_DATA.length*180)+'px';
+                        document.getElementById('miniMap').appendChild(mb);
+                    } else if(M_DATA[z][x]===4) { camera.position.set(px, 1.6, pz); }
+                    else if(M_DATA[z][x]===3) { spawnMonster(px, pz); }
+                    else if(M_DATA[z][x]===2) { spawnKey(px, pz); }
+                    else if(M_DATA[z][x]===5) { spawnDoor(px, pz); }
+                }
+            }
+
+            const ctx = new AudioContext();
+            const g = ctx.createGain(); g.connect(ctx.destination); g.gain.value = 0;
+            const o = ctx.createOscillator(); o.type='sawtooth'; o.frequency.value=40; o.connect(g); o.start();
+            monsterOsc = g;
+
+            window.addEventListener('keydown', e => { if(e.code==='KeyW') moveF=true; if(e.code==='KeyS') moveB=true; if(e.code==='KeyA') moveL=true; if(e.code==='KeyD') moveR=true; if(e.code==='KeyE') pick(); });
+            window.addEventListener('keyup', e => { if(e.code==='KeyW') moveF=false; if(e.code==='KeyS') moveB=false; if(e.code==='KeyA') moveL=false; if(e.code==='KeyD') moveR=false; });
+            window.addEventListener('mousedown', e => { if(e.button===2) rightClick=true; });
+            window.addEventListener('mouseup', () => rightClick=false);
+            window.addEventListener('mousemove', e => { if(rightClick) camera.rotation.y -= e.movementX*0.003; });
+            window.addEventListener('contextmenu', e => e.preventDefault());
+
+            createLabel();
+            startTs = Date.now(); gameRunning = true;
+            setInterval(() => { if(gameRunning) { timeRemaining--; updateTimer(); } }, 1000);
+            loop();
+        }
+
+        function spawnMonster(x, z) {
+            monster = new THREE.Group();
+            monster.add(new THREE.Mesh(new THREE.SphereGeometry(0.8,8,8), new THREE.MeshPhongMaterial({color:0x050505})));
+            for(let i=0; i<8; i++) {
+                const l = new THREE.Mesh(new THREE.BoxGeometry(0.1, 4, 0.1), new THREE.MeshPhongMaterial({color:0x000000}));
+                l.position.y = -0.5; l.rotation.z = i%2===0?0.4:-0.4; l.rotation.y = (Math.PI*2/8)*i; monster.add(l);
+            }
+            monster.position.set(x, 1.2, z); scene.add(monster);
+        }
+
+        function spawnKey(x, z) {
+            keyObj = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.6, 0.1), new THREE.MeshPhongMaterial({color:0x000000}));
+            chain = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 3), new THREE.MeshPhongMaterial({color:0xffd700}));
+            keyObj.position.set(x, 1.8, z); chain.position.set(x, 3, z); scene.add(keyObj); scene.add(chain);
+        }
+
+        function spawnDoor(x, z) {
+            door = new THREE.Mesh(new THREE.BoxGeometry(W_SIZE, W_SIZE, 0.8), new THREE.MeshPhongMaterial({color:0x00ff00, emissive:0x00ff00, emissiveIntensity:3}));
+            door.position.set(x, W_SIZE/2, z); scene.add(door);
+            const l = new THREE.PointLight(0x00ff00, 20, 20); l.position.set(x, 2, z); scene.add(l);
+        }
+
+        function createLabel() {
+            const c = document.createElement('canvas'); const x = c.getContext('2d');
+            c.width=512; c.height=128; x.fillStyle='yellow'; x.font='bold 40px Courier'; x.fillText('ЛЕГКИЙ УРОВЕНЬ', 50, 80);
+            const p = new THREE.Mesh(new THREE.PlaneGeometry(6,1.5), new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c), transparent:true}));
+            p.position.set(camera.position.x, 2, camera.position.z + 5); p.rotation.y = Math.PI; scene.add(p);
+        }
+
+        function updateTimer() {
+            let m = Math.floor(timeRemaining/60), s = timeRemaining%60;
+            document.getElementById('timer').innerText = `ОСТАЛОСЬ: ${m}:${s<10?'0'+s:s}`;
+            if(timeRemaining===180) arrows();
+            if(timeRemaining<=0) end(false, "ТЬМА ЗАБРАЛА ТЕБЯ");
+        }
+
+        function arrows() {
+            M_DATA.forEach((r, z) => r.forEach((v, x) => {
+                if(v===0 && Math.random()<0.06) {
+                    const a = new THREE.Mesh(new THREE.PlaneGeometry(1,1), new THREE.MeshBasicMaterial({color:0xffff00, transparent:true, opacity:0.5}));
+                    a.position.set((x-M_DATA[0].length/2)*W_SIZE, 0.1, (z-M_DATA.length/2)*W_SIZE);
+                    a.rotation.x=-Math.PI/2; a.lookAt(door.position.x, 0.1, door.position.z); scene.add(a);
+                }
+            }));
+        }
+
+        function pick() {
+            if(keyObj && camera.position.distanceTo(keyObj.position)<3.5) {
+                hasKey=true; scene.remove(keyObj); scene.remove(chain);
+                document.getElementById('keyStatus').innerText="СОБРАН"; document.getElementById('keyStatus').style.color="#0f0";
+            }
+        }
+
+        function loop() {
+            if(!gameRunning) return; requestAnimationFrame(loop);
+            const n = Date.now(); const isDark = ((n-startTs)%60000)>57000;
+            flashlight.visible=!isDark; scene.fog.density=isDark?2:0.15;
+
+            let d = new THREE.Vector3();
+            if(moveF) d.z-=1; if(moveB) d.z+=1; if(moveL) d.x-=1; if(moveR) d.x+=1;
+            if(d.length()>0 && !isDark) {
+                d.normalize().applyQuaternion(camera.quaternion); d.y=0;
+                const op = camera.position.clone(); camera.position.addScaledVector(d, 0.18);
+                for(let w of walls) if(new THREE.Box3().setFromObject(w).expandByScalar(0.7).containsPoint(camera.position)) camera.position.copy(op);
+            }
+            camera.position.y = 1.6 + (moveF||moveB?Math.sin(n*0.01)*0.08:0);
+
+            if(monster) {
+                const dist = camera.position.distanceTo(monster.position);
+                monster.position.addScaledVector(new THREE.Vector3().subVectors(camera.position, monster.position).normalize(), 0.05);
+                monster.lookAt(camera.position); monster.position.y=1.2+Math.sin(n*0.005)*0.3;
+                monsterOsc.gain.setTargetAtTime(Math.max(0, 1-dist/30)*0.5, 0, 0.1);
+                if(dist<1.8) end(false, "ОНО ТЕБЯ ПОЙМАЛО");
+            }
+
+            if(keyObj && !hasKey) document.getElementById('msg').style.display=camera.position.distanceTo(keyObj.position)<4?'block':'none';
+            if(hasKey && camera.position.distanceTo(door.position)<3.5) end(true, "СВОБОДА!");
+
+            const px = ((camera.position.x/W_SIZE)+M_DATA[0].length/2)/M_DATA[0].length;
+            const pz = ((camera.position.z/W_SIZE)+M_DATA.length/2)/M_DATA.length;
+            document.getElementById('playerDot').style.left=(px*180)+'px';
+            document.getElementById('playerDot').style.top=(pz*180)+'px';
+            document.getElementById('playerDot').style.transform=`translate(-50%,-50%) rotate(${-camera.rotation.y}rad)`;
+            
+            renderer.render(scene, camera);
+        }
+
+        function end(v, t) {
+            gameRunning=false; document.getElementById('death-screen').style.display='flex';
+            document.getElementById('death-msg').innerText=t; document.getElementById('death-msg').style.color=v?'#0f0':'#f00';
+            if(monsterOsc) monsterOsc.gain.value=0;
+        }
+    </script>
+</body>
+</html>
